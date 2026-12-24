@@ -1,0 +1,80 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PhiSpy trainer</title>
+<style>
+:root{--ink:#1e1719;--soft:#6d6064;--line:#e4dcde;--paper:#faf7f5;--wine:#a8324a;--gold:#e0a100}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:15px/1.45 system-ui,"Segoe UI",sans-serif;color:var(--ink);background:var(--paper);display:grid;grid-template:auto 1fr/264px 1fr}
+header{grid-column:1/3;display:flex;gap:16px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}
+h1{font-size:17px;font-weight:600;margin:0}h1 span{color:var(--soft);font-weight:400;margin-left:8px}#state{margin-left:auto;color:var(--soft)}
+button{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:8px;height:36px;padding:0 14px;cursor:pointer}
+button:hover{border-color:#bfb0b4}button:disabled{opacity:.4;cursor:default}button.main{background:var(--wine);border-color:var(--wine);color:#fff}button.main:hover{background:#8f2a3f}
+:focus-visible{outline:2px solid var(--wine);outline-offset:2px}
+nav{overflow:auto;border-right:1px solid var(--line);padding:8px}
+nav h2{font-size:13px;font-weight:500;color:var(--soft);margin:16px 8px 4px}
+nav button{display:flex;width:100%;border:0;background:none;text-align:left;align-items:center;gap:8px;height:32px;padding:0 8px}
+nav button:hover{background:#f0e9e8}nav button[aria-current=true]{background:#ecdfe1}
+nav b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}nav i{font-style:normal;color:var(--soft);font-variant-numeric:tabular-nums}nav .done i{color:var(--wine)}
+main{display:flex;flex-direction:column;min-height:0;min-width:0}
+#bar{display:flex;gap:8px;padding:12px 20px;align-items:center;flex-wrap:wrap}#bar p{margin:0;color:var(--soft);flex:1;min-width:200px}
+#stage{flex:1;min-height:0;position:relative;margin:0 20px 20px;background:#efe9e7;border-radius:8px;overflow:hidden}
+svg{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none;user-select:none}
+.r{fill:none;stroke-width:3;vector-effect:non-scaling-stroke}.halo{stroke:#fff;stroke-width:6;opacity:.85}.big{stroke:var(--wine)}.cut{stroke:var(--gold)}.hit{fill:transparent;stroke:none}
+.sel .big{stroke-width:4}.knob{fill:#fff;stroke:var(--wine);stroke-width:2;vector-effect:non-scaling-stroke;cursor:nwse-resize}.move{cursor:move;fill:var(--wine);stroke:#fff}
+</style></head><body>
+<header><h1>PhiSpy trainer<span id="title"></span></h1><span id="state" role="status"></span></header>
+<nav aria-label="Photos"></nav>
+<main><div id="bar"><p>Press on a corner and drag diagonally. Draw every golden rectangle you see.</p>
+<button id="flip">Flip inside (F)</button><button id="del">Delete (Del)</button><button id="undo">Undo (Ctrl+Z)</button><button id="fit">Reset zoom (0)</button><button id="next" class="main">Done, next photo (Enter)</button></div>
+<div id="stage"><svg><image/><g id="rects"></g></svg></div></main>
+<script>
+const PHI=(1+Math.sqrt(5))/2,$=s=>document.querySelector(s),svg=$('svg'),pic=$('image'),G=$('#rects'),NS='http://www.w3.org/2000/svg';
+let photos=[],data={},cur=null,W=1,H=1,view={x:0,y:0,w:1,h:1},sel=-1,act=null,past=[],timer;
+const entry=()=>data[cur.id]??={done:false,boxes:[]};
+const SIDES={wide:['right','left'],tall:['bottom','top']};
+// a perfect golden rectangle from a fixed corner towards the pointer
+function golden(ax,ay,px,py){let dx=px-ax,dy=py-ay,sx=dx<0?-1:1,sy=dy<0?-1:1,X=Math.abs(dx),Y=Math.abs(dy),wide=X>=Y;
+  let s=wide?Math.max(X/PHI,Y):Math.max(X,Y/PHI);
+  s=Math.min(s,(sx>0?W-ax:ax)/(wide?PHI:1),(sy>0?H-ay:ay)/(wide?1:PHI));               // stays inside the photo
+  const w=wide?s*PHI:s,h=wide?s:s*PHI;return{x0:sx>0?ax:ax-w,y0:sy>0?ay:ay-h,x1:sx>0?ax+w:ax,y1:sy>0?ay+h:ay,wide,far:wide?(sx>0?'right':'left'):(sy>0?'bottom':'top')}}
+const isWide=b=>b.x1-b.x0>b.y1-b.y0;
+// the line that cuts off the square; `small` is the side where the smaller golden rectangle lies
+function cut(b){const w=b.x1-b.x0,h=b.y1-b.y0;return{right:[b.x0+h,b.y0,b.x0+h,b.y1],left:[b.x1-h,b.y0,b.x1-h,b.y1],bottom:[b.x0,b.y0+w,b.x1,b.y0+w],top:[b.x0,b.y1-w,b.x1,b.y1-w]}[b.small]}
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.append(e);return e}
+function draw(){svg.setAttribute('viewBox',`${view.x} ${view.y} ${view.w} ${view.h}`);G.replaceChildren();if(!cur)return;
+  const r=svg.getBoundingClientRect(),px=Math.max(view.w/r.width,view.h/r.height);
+  entry().boxes.forEach((b,i)=>{const g=el('g',{class:i==sel?'sel':''},G),c=cut(b),w=b.x1-b.x0,h=b.y1-b.y0,R={x:b.x0,y:b.y0,width:w,height:h},L={x1:c[0],y1:c[1],x2:c[2],y2:c[3]};
+    el('rect',{...R,class:'r halo'},g);el('line',{...L,class:'r halo'},g);el('line',{...L,class:'r cut'},g);el('rect',{...R,class:'r big'},g);
+    if(i==sel){[[b.x0,b.y0],[b.x1,b.y0],[b.x0,b.y1],[b.x1,b.y1]].forEach((p,k)=>el('circle',{cx:p[0],cy:p[1],r:7*px,class:'knob','data-k':k},g));el('circle',{cx:b.x0+w/2,cy:b.y0+h/2,r:8*px,class:'knob move','data-k':'m'},g)}});
+  $('#flip').disabled=$('#del').disabled=sel<0;$('#undo').disabled=!past.length}
+function list(){let g='';const nav=$('nav'),top=nav.scrollTop;nav.replaceChildren();for(const p of photos){if(p.group!=g){const h=document.createElement('h2');h.textContent=g=p.group;nav.append(h)}
+  const d=data[p.id],b=document.createElement('button'),n=document.createElement('b'),i=document.createElement('i');n.textContent=p.name;i.textContent=d?.done?`${d.boxes.length} ✓`:d?.boxes.length||'';b.append(n,i);if(d?.done)b.className='done';b.setAttribute('aria-current',p==cur);b.onclick=()=>open(p);nav.append(b)}nav.scrollTop=top}
+function fit(){const r=svg.getBoundingClientRect(),k=Math.max(W/r.width,H/r.height)*1.02;view={w:r.width*k,h:r.height*k};view.x=(W-view.w)/2;view.y=(H-view.h)/2;draw()}
+function open(p){cur=p;sel=-1;past=[];const im=new Image;im.onload=()=>{if(cur!=p)return;W=im.width;H=im.height;entry().size=[W,H];pic.setAttribute('width',W);pic.setAttribute('height',H);pic.setAttribute('href',im.src);fit();list();$('nav [aria-current=true]')?.scrollIntoView({block:'nearest'})};im.src='/image/'+p.id.split('/').map(encodeURIComponent).join('/');G.replaceChildren();$('#title').textContent=p.name}
+const keep=()=>{past.push(JSON.stringify(entry().boxes));if(past.length>100)past.shift()};
+function save(){list();$('#state').textContent='Saving';clearTimeout(timer);timer=setTimeout(async()=>{try{const r=await fetch('/save',{method:'POST',body:JSON.stringify(data)});if(!r.ok)throw 0;const d=Object.values(data);$('#state').textContent=`Saved. ${d.reduce((s,e)=>s+e.boxes.length,0)} rectangles, ${d.filter(e=>e.done).length} of ${photos.length} photos done`}catch{$('#state').textContent='Not saved! Is trainer.py still running?'}},250)}
+const at=e=>{const m=svg.getScreenCTM().inverse(),p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m);return[p.x,p.y]},clamp=(v,m)=>Math.min(m,Math.max(0,v));
+svg.onpointerdown=e=>{if(!cur)return;e.preventDefault();svg.setPointerCapture(e.pointerId);const[x,y]=at(e),k=e.target.dataset?.k;
+  if(e.button){act={t:'pan',x,y};return}
+  if(k!=null){keep();const b=entry().boxes[sel];act=k=='m'?{t:'move',x,y,b:{...b}}:{t:'size',ax:k%2?b.x0:b.x1,ay:k<2?b.y1:b.y0,small:b.small};return}
+  act={t:'new',ax:clamp(x,W),ay:clamp(y,H),sx:e.clientX,sy:e.clientY}};
+svg.onpointermove=e=>{if(!act)return;const[x,y]=at(e),B=entry().boxes;
+  if(act.t=='pan'){view.x-=x-act.x;view.y-=y-act.y;return draw()}
+  if(act.t=='move'){const o=act.b,w=o.x1-o.x0,h=o.y1-o.y0,X=Math.min(W-w,Math.max(0,o.x0+x-act.x)),Y=Math.min(H-h,Math.max(0,o.y0+y-act.y));B[sel]={...o,x0:X,y0:Y,x1:X+w,y1:Y+h};return draw()}
+  if(act.t=='new'){if(!act.on){if(Math.hypot(e.clientX-act.sx,e.clientY-act.sy)<6)return;keep();act.on=true;sel=B.length}}
+  const g=golden(act.ax,act.ay,clamp(x,W),clamp(y,H)),ok=act.small&&SIDES[g.wide?'wide':'tall'].includes(act.small);
+  B[sel]={x0:g.x0,y0:g.y0,x1:g.x1,y1:g.y1,small:ok?act.small:g.far};draw()};
+svg.onpointerup=e=>{if(!act)return;const a=act;act=null;if(a.t=='pan')return;
+  if(a.t=='new'&&!a.on){const[x,y]=at(e);let best=-1,area=1/0;entry().boxes.forEach((b,i)=>{const s=(b.x1-b.x0)*(b.y1-b.y0);if(x>=b.x0&&x<=b.x1&&y>=b.y0&&y<=b.y1&&s<area){best=i;area=s}});sel=best;return draw()}
+  draw();save()};
+svg.oncontextmenu=e=>e.preventDefault();
+svg.addEventListener('wheel',e=>{e.preventDefault();const[x,y]=at(e),k=Math.exp(e.deltaY*.0012),w=view.w*k;if(w>W*4||w<40)return;view={x:x-(x-view.x)*k,y:y-(y-view.y)*k,w,h:view.h*k};draw()},{passive:false});
+const flip=()=>{if(sel<0)return;keep();const b=entry().boxes[sel],s=SIDES[isWide(b)?'wide':'tall'];b.small=s[1-s.indexOf(b.small)];draw();save()};
+const del=()=>{if(sel<0)return;keep();entry().boxes.splice(sel,1);sel=-1;draw();save()};
+const undo=()=>{if(!past.length)return;entry().boxes=JSON.parse(past.pop());sel=-1;draw();save()};
+const next=()=>{if(!cur)return;entry().done=true;save();const i=photos.indexOf(cur),p=[...photos.slice(i+1),...photos.slice(0,i)].find(p=>!data[p.id]?.done);if(p)open(p);else list()};
+$('#flip').onclick=flip;$('#del').onclick=del;$('#undo').onclick=undo;$('#next').onclick=next;$('#fit').onclick=fit;
+onkeydown=e=>{const k=e.key;if(k=='z'&&(e.ctrlKey||e.metaKey)){e.preventDefault();undo()}else if(e.ctrlKey||e.metaKey)return;else if(k=='f'||k=='F')flip();else if(k=='Delete'||k=='Backspace')del();else if(k=='0')fit();else if(k=='Escape'){sel=-1;draw()}
+  else if(k=='Enter'&&e.target.tagName!='BUTTON')next();
+  else if(k.startsWith('Arrow')&&sel>=0){e.preventDefault();const b=entry().boxes[sel],s=e.shiftKey?10:1,dx=k=='ArrowLeft'?-s:k=='ArrowRight'?s:0,dy=k=='ArrowUp'?-s:k=='ArrowDown'?s:0;if(b.x0+dx<0||b.x1+dx>W||b.y0+dy<0||b.y1+dy>H)return;keep();b.x0+=dx;b.x1+=dx;b.y0+=dy;b.y1+=dy;draw();save()}};
+onresize=fit;
+(async()=>{photos=await(await fetch('/photos')).json();data=await(await fetch('/saved')).json();list();open(photos.find(p=>!data[p.id]?.done)||photos[0])})();
+</script></body></html>

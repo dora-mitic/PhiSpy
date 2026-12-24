@@ -1,98 +1,51 @@
 # PhiSpy
 
-PhiSpy looks for golden-ratio (φ ≈ 1.618) structure in photographs using classical
-computer vision — candidate-point detection, pairwise distance-ratio matching, and
-a random-baseline statistical test — and reports a z-score ("aesthetic index")
-instead of a raw, easily-misleading match count.
+Do people like buildings with more golden rectangles? PhiSpy looks for the golden ratio (φ ≈ 1.618) and the Fibonacci
+sequence in art, architecture and nature, and tests what it finds.
 
-This is a personal portfolio project, not a peer-reviewed research tool. See
-[Limitations](#limitations--honesty) below before drawing any conclusions from it.
+**Start with [`notebooks/phispy_paper.ipynb`](notebooks/phispy_paper.ipynb).** If GitHub can't show it, download it or open it with
+[nbviewer](https://nbviewer.org/github/dora-mitic/PhiSpy/blob/main/notebooks/phispy_paper.ipynb).
 
-## What it does
+## What came out
 
-1. Detects salient points in an image (Shi-Tomasi corner detection).
-2. Computes all pairwise distances between those points and counts how many
-   ratios land close to φ.
-3. Repeats the same matching procedure on randomly scattered points (hundreds of
-   times) to build a null distribution of "how many φ-matches would happen by
-   chance alone" for an image with that many points.
-4. Compares the real image's match count to that random baseline and reports a
-   z-score: `(observed - baseline_mean) / baseline_std`. This is the "aesthetic
-   index" — a measure of how far the image's φ-matches deviate from chance, not
-   a measure of beauty.
+- **Buildings:** the hypothesis is not supported. Better liked buildings don't have more golden rectangles (33 buildings, p = 0.59).
+- **Bodies in art:** the parts of an arm follow 3, 5, 8, 13 closely. The hand is typically 3.0.
+- **Nature:** plants do count in Fibonacci numbers. The nautilus shell is not a golden spiral: it grows 1.31 times every quarter turn, not 1.618.
 
-## Project structure
+## How it works
 
-```
-PhiSpy/
-├── notebooks/
-│   └── phispy.ipynb        # main notebook — all the code and analysis
-├── images/
-│   ├── paintings/          # your own / public-domain images go here (gitignored)
-│   ├── architecture/
-│   ├── nature/
-│   └── control/            # low-structure "sanity check" images (e.g. a scribble)
-├── requirements.txt
-└── .gitignore
-```
+1. Photos of buildings are straightened, and edges that belong to texture are ignored.
+2. The program finds shapes such as windows, doors and rows, and checks which are golden, within 5%.
+3. If a real edge cuts a golden rectangle into a square and a smaller golden rectangle, the sequence goes on and earns more points.
+4. Every other ratio from 1.1 to 2.6 is counted by the same rules, so φ has something to beat.
 
-Image files themselves are gitignored (folder structure is kept via `.gitkeep`
-files) since not all source photos may be freely redistributable.
+The test plan, [`hypothesis.md`](notebooks/hypothesis.md), was written before the test buildings were measured.
 
-## Setup
+## Files
+
+| | |
+|---|---|
+| `notebooks/phispy_paper.ipynb` | the study |
+| `notebooks/phispy.ipynb` | the first version, with corner points |
+| `notebooks/phispy_eye.py` | finds golden rectangles on a building |
+| `notebooks/phispy_buildings.py` | straightens photos of buildings |
+| `notebooks/phispy_parts.py` | faces, bodies and windows |
+| `notebooks/phispy_nature.py` | spirals in plants, shells, storms and galaxies |
+| `notebooks/phispy_study.py`, `phispy_test.py` | measures all buildings, then runs the three tests |
+| `notebooks/benchmark.py` | compares the first version with this one |
+| `trainer/` | a page for drawing the golden rectangles you see yourself |
+
+## Run it
 
 ```bash
-# clone / cd into the repo, then:
 python -m venv venv
-
-# activate it
-source venv/bin/activate        # macOS/Linux
-venv\Scripts\activate           # Windows (cmd/PowerShell)
-
+venv\Scripts\activate            # Windows
+source venv/bin/activate         # macOS and Linux
 pip install -r requirements.txt
-
-jupyter notebook notebooks/phispy.ipynb
+python notebooks/get_models.py   # downloads the MediaPipe models
+jupyter notebook notebooks/phispy_paper.ipynb
 ```
 
-Drop your own photos (or public-domain / openly-licensed images) into the
-matching `images/<category>/` folder, then edit the file paths in the
-notebook's testing sections to point at them.
-
-## Limitations & honesty
-
-This project is a fun, statistically-honest exploration — not proof that any
-artwork, building, or landscape was designed around the golden ratio, and not a
-measure of beauty or quality. Specifically:
-
-- **It measures structure, not beauty.** A high aesthetic index means the
-  image's detected points contain more φ-ratio distance pairs than a random
-  scatter of the same number of points would — nothing more. Plenty of
-  structured-but-unremarkable images (grids, fences, tiled floors) could score
-  high; plenty of beautiful images could score low.
-- **Parameter sensitivity.** Results depend on corner-detection thresholds, the
-  number of points kept, the tolerance used to call two ratios "matching," and
-  image resolution. Different reasonable parameter choices can shift the
-  z-score meaningfully — always sanity-check with the control image.
-- **Small sample sizes.** A handful of images per category is not enough to
-  draw general conclusions about "paintings" or "architecture" as classes.
-- **Point detection is not "what a human notices."** Shi-Tomasi corners are a
-  proxy for salient structure, not human visual attention or compositional
-  intent.
-- **Correlation, not causation.** Even a genuinely high, reproducible z-score
-  only shows unusual φ-ratio structure exists in the point layout — it says
-  nothing about whether an artist or architect intended it, or whether that
-  structure is why a viewer finds the image pleasing.
-
-Treat the aesthetic index as a talking point for a portfolio piece and a
-demonstration of statistically-grounded image analysis, not as a scientific
-finding.
-
-## Possible next steps
-
-- Try alternative point detectors (Harris, ORB, SIFT keypoints) and compare.
-- Extend beyond pairwise distance ratios to golden-ratio rectangles/regions.
-- Bootstrap confidence intervals around the aesthetic index instead of a single
-  z-score.
-- Build a small labeled dataset and check whether the index correlates with
-  anything measurable (e.g. human-rated composition scores) — while remaining
-  careful about what such a correlation would and wouldn't demonstrate.
+The photos are not in the repository. Authors, licences and links are in
+[`notebooks/credits.json`](notebooks/credits.json). The trainer starts with `python trainer/trainer.py`, runs only on your
+computer, and shows the photos in your `images` folder.

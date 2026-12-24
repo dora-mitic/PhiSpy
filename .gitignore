@@ -31,3 +31,20 @@ images/misc/*
 !images/architecture/.gitkeep
 !images/nature/.gitkeep
 !images/control/.gitkeep
+
+# Downloaded models (python notebooks/get_models.py)
+models/
+
+# Faces stay on this computer
+images/faces/*
+!images/faces/.gitkeep
+
+# Private for now: contains the real-faces chapter and a copyrighted painting
+notebooks/phispy_v2.ipynb
+notebooks/real_faces.json
+
+# Statue photos, like the other pictures
+images/statues/*
+images/straightened/
+images/ranked/
+images/ordinary/

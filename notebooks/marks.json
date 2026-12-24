@@ -1,0 +1,7 @@
+{
+  "Da_Vinci.jpg": {"crown": [505, 317], "chin": [505, 408], "shoulders": [505, 425], "navel": [506, 576], "groin": [506, 641], "sole": [506, 966], "left shoulder": [420, 440], "left elbow": [343, 443], "left wrist": [250, 439], "left fingertip": [182, 435], "right shoulder": [583, 443], "right elbow": [665, 445], "right wrist": [763, 442], "right fingertip": [828, 433], "right hip": [525, 641], "right knee": [519, 804], "right ankle": [530, 935], "right heel": [515, 952], "right toe": [602, 955]},
+  "Mona_Lisa.jpg": {"hairline": 550, "brows": 880, "eyes": 965, "nose": 1258, "mouth": 1328, "chin": 1535, "left": 1008, "right": 1660},
+  "broken_arms": ["Perachora_figurine.jpg"],
+  "Parthenon.jpg": {"left": [248, 300], "right": [1055, 300], "tip": [648, 172], "floor": [648, 617], "ground": [648, 700]},
+  "Venus_of_Willendorf.jpg": {"crown": [640, 135], "navel": [685, 1200], "sole": [640, 1998]}
+}

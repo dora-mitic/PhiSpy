@@ -3,3 +3,9 @@ numpy
 matplotlib
 pandas
 jupyter
+
+mediapipe
+scipy
+torch
+transformers
+ipywidgets

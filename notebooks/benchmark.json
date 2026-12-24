@@ -1,0 +1,77 @@
+{
+  "Faces (stretched Mona Lisa)": {
+    "pictures": 60,
+    "measured": 60,
+    "typical_error": 0.018343810392984716,
+    "approaches": {
+      "Version 1: corner points": {
+        "correct": 0.5,
+        "found": 0.0,
+        "false_alarms": 0.0,
+        "auc": 0.6333333333333333
+      },
+      "Version 1, corrected baseline": {
+        "correct": 0.5,
+        "found": 0.0,
+        "false_alarms": 0.0,
+        "auc": 0.7533333333333333
+      },
+      "Version 2: named parts": {
+        "correct": 0.9833333333333333,
+        "found": 1.0,
+        "false_alarms": 0.03333333333333333,
+        "auc": 0.9855555555555555
+      }
+    }
+  },
+  "Windows (computer-made)": {
+    "pictures": 120,
+    "measured": 120,
+    "typical_error": 0.0018293789129816274,
+    "approaches": {
+      "Version 1: corner points": {
+        "correct": 0.5,
+        "found": 0.0,
+        "false_alarms": 0.0,
+        "auc": 0.3788888888888889
+      },
+      "Version 1, corrected baseline": {
+        "correct": 0.5,
+        "found": 0.0,
+        "false_alarms": 0.0,
+        "auc": 0.5391666666666667
+      },
+      "Version 2: named parts": {
+        "correct": 1.0,
+        "found": 1.0,
+        "false_alarms": 0.0,
+        "auc": 1.0
+      }
+    }
+  },
+  "Leaning buildings (computer-made)": {
+    "pictures": 60,
+    "measured": 60,
+    "typical_error": 0.00809421977227992,
+    "approaches": {
+      "Version 1: corner points": {
+        "correct": 0.5,
+        "found": 0.0,
+        "false_alarms": 0.0,
+        "auc": 0.57
+      },
+      "Version 1, corrected baseline": {
+        "correct": 0.5,
+        "found": 0.0,
+        "false_alarms": 0.0,
+        "auc": 0.5244444444444445
+      },
+      "Version 2: named parts": {
+        "correct": 1.0,
+        "found": 1.0,
+        "false_alarms": 0.0,
+        "auc": 1.0
+      }
+    }
+  }
+}
