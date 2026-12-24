@@ -1,10 +1,13 @@
 """Everything the notebook draws. The measuring is done in phispy_eye.py, phispy_buildings.py and phispy_parts.py."""
+import functools
 import json
 import os
+import threading
 
 import cv2
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.backend_bases import FigureCanvasBase
 from matplotlib.figure import Figure
 
 import phispy_buildings as B
@@ -19,6 +22,42 @@ NAMES = {'Da_Vinci': 'Vitruvian Man', 'Demoiselles_dAvignon': "Les Demoiselles d
 # left out of the notebook on GitHub, because the pictures have no licence I know of
 HIDDEN = {'A_Stroll_in_Xizhou', 'Demoiselles_dAvignon', 'Taj_Mahal', 'Persian_Mosque', 'St_Basils_Cathedral', 'Sydney_Opera_House'} if os.environ.get('PHISPY_PUBLIC') else set()
 plt.rcParams.update({'figure.dpi': 80, 'font.size': 11, 'axes.spines.top': False, 'axes.spines.right': False})
+
+
+def one_at_a_time(cls, name, lock=threading.RLock()):
+    """Jupyter may run sliders in a second thread. If both threads render the same chart, parts of it go missing, so they take turns."""
+    draw = getattr(cls, name)
+
+    @functools.wraps(draw)
+    def wait(*args, **kwargs):
+        with lock:
+            return draw(*args, **kwargs)
+    setattr(cls, name, wait)
+
+
+one_at_a_time(FigureCanvasBase, 'print_figure')
+one_at_a_time(Figure, 'tight_layout')
+
+
+def only_cells_show_charts():
+    """After every slider message Jupyter redraws, shows and closes all open charts, even ones a cell is still drawing. Now only cells can."""
+    try:
+        from IPython import get_ipython
+    except ImportError:
+        return
+    shell = get_ipython()
+    if shell is None or hasattr(shell.events.trigger, 'only_cells'):
+        return
+    trigger = shell.events.trigger
+
+    def careful(event, *args, **kwargs):
+        if event != 'post_execute' or threading.current_thread() is threading.main_thread():
+            trigger(event, *args, **kwargs)
+    careful.only_cells = True
+    shell.events.trigger = careful
+
+
+only_cells_show_charts()
 
 
 def nice(name):
@@ -198,6 +237,22 @@ def my_eye(study):
     plt.tight_layout(); plt.show()
 
 
+def controls(draw, **widgets):
+    """Sliders that redraw one picture. ipywidgets.interactive would also draw and close the unfinished charts of other cells."""
+    import ipywidgets as w
+    from IPython.display import clear_output
+    out = w.Output()
+
+    def again(_=None):
+        with out:
+            clear_output(wait=True)
+            draw(**{k: v.value for k, v in widgets.items()})
+    for v in widgets.values():
+        v.observe(again, 'value')
+    again()
+    return w.VBox([*widgets.values(), out])
+
+
 def step_key():
     fig, ax = plt.subplots(figsize=(13, .5)); ax.axis('off')
     for i, c in STEP.items():
@@ -213,7 +268,7 @@ def explorer(study):
         from IPython.display import display
         fig, ax = alone(13, 9); found = building(ax, name, study, tolerance, steps); display(fig)
         print('Sequences by number of steps:', {i: sum(r['steps'] == i for r in found) for i in range(1, 6)})
-    return w.interactive(show, name=w.Dropdown(options=[(nice(n), n) for n in study], description='Building'),
+    return controls(show, name=w.Dropdown(options=[(nice(n), n) for n in study], description='Building'),
                          tolerance=w.IntSlider(5, 1, 10, description='Within, %', continuous_update=False),
                          steps=w.IntSlider(1, 1, 5, description='Min. steps', continuous_update=False))
 
