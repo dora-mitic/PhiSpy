@@ -7,6 +7,7 @@ import threading
 import cv2
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 from matplotlib.backend_bases import FigureCanvasBase
 from matplotlib.figure import Figure
 
@@ -17,10 +18,10 @@ from phispy_parts import PHI, ROOT
 
 WINE, ROSE, GOLD, BLUE, INK = '#a8324a', '#e6c3cb', '#e0a100', '#2a78d6', '#1e1719'
 STEP = {1: '#e0a100', 2: '#d81b60', 3: '#0077c8', 4: '#1a9850', 5: '#6a3d9a'}    # colour of a sequence by its number of steps
-NAMES = {'Da_Vinci': 'Vitruvian Man', 'Demoiselles_dAvignon': "Les Demoiselles d'Avignon", 'St_Basils_Cathedral': "St Basil's Cathedral",
+NAMES = {'Persian_Mosque': 'Sheikh Lotfollah Mosque', 'Da_Vinci': 'Vitruvian Man', 'Demoiselles_dAvignon': "Les Demoiselles d'Avignon", 'St_Basils_Cathedral': "St Basil's Cathedral",
          'Bridge_over_a_Pond_of_Water_Lilies': 'Bridge over a Pond of Water Lilies', 'Ordinary_01': 'House in London'}
 # left out of the notebook on GitHub, because the pictures have no licence I know of
-HIDDEN = {'A_Stroll_in_Xizhou', 'Demoiselles_dAvignon', 'Taj_Mahal', 'Persian_Mosque', 'St_Basils_Cathedral', 'Sydney_Opera_House'} if os.environ.get('PHISPY_PUBLIC') else set()
+HIDDEN = {'A_Stroll_in_Xizhou', 'Demoiselles_dAvignon'} if os.environ.get('PHISPY_PUBLIC') else set()
 plt.rcParams.update({'figure.dpi': 80, 'font.size': 11, 'axes.spines.top': False, 'axes.spines.right': False})
 
 
@@ -82,14 +83,51 @@ def alone(width, height):
     return fig, fig.add_subplot()
 
 
-def measured(ax, img, points, size=1., room=.35):
+def measured(ax, img, points, size=1., room=.35, lines=True):
     """A face with the three heights that make up one proportion."""
     ys = [float(p[1]) for p in points]; x = float(np.mean([p[0] for p in points])); h = ys[2] - ys[0]
     ax.imshow(rgb(img)); ax.axis('off')
-    for y in ys:
+    for y in ys if lines else ():
         ax.plot([x - .62 * h, x + .62 * h], [y, y], color='white', lw=4); ax.plot([x - .62 * h, x + .62 * h], [y, y], color=WINE, lw=2)
     m = (ys[0] + ys[2]) / 2 - room * h
     ax.set(xlim=(x - 1.15 * h * size, x + 1.15 * h * size), ylim=(m + 1.45 * h * size, m - 1.45 * h * size))
+
+
+def shares(faces):
+    """Where everything is on a face: every width as a share of the face width, every height as a share of the face height."""
+    full = [f for f in faces if len(f) == len(P.WIDTHS + P.HEIGHTS)]
+    row = lambda n, whole: dict(part=n, measured_against=whole, share=f'{np.mean([f[n] / f[whole] for f in full]):.0%}', from_to=' to '.join(f'{np.percentile([f[n] / f[whole] for f in full], c):.0%}' for c in (5, 95)))
+    return pd.DataFrame([row(n, P.WIDTHS[0]) for n in P.WIDTHS[1:]] + [row(n, P.HEIGHTS[0]) for n in P.HEIGHTS[1:]])
+
+
+def pair_matrix(ax, faces, title):
+    """Everything on a face against everything else. The number is the typical ratio, bigger : smaller."""
+    names, pairs = P.WIDTHS + P.HEIGHTS, [P.every_pair(f) for f in faces]
+    for j, a in enumerate(names):
+        for i, b in enumerate(names[j + 1:], j + 1):
+            v = [p[a, b] for p in pairs if (a, b) in p]
+            if v:
+                r = float(np.median(v)); off = abs(r / PHI - 1)
+                colour = WINE if off <= P.GOLDEN else ROSE if off <= P.CLOSE else '#f7f3f1'
+                ax.add_patch(plt.Rectangle((j - .5, i - .5), 1, 1, fc=colour, ec='white', lw=2))
+                ax.text(j, i, f'{r:.2f}', ha='center', va='center', fontsize=10, color='white' if colour == WINE else '#1e1719', fontweight='bold' if off <= P.CLOSE else None)
+    ax.set(xlim=(-.5, len(names) - 1.5), ylim=(len(names) - .5, .5), title=title)
+    ax.set_xticks(range(len(names) - 1), names[:-1], rotation=40, ha='right'); ax.set_yticks(range(1, len(names)), names[1:])
+    ax.tick_params(length=0); ax.spines[:].set_visible(False)
+
+
+def switch(draw, label='Show the lines'):
+    """The same picture with and without lines, and a box to tick. Works without running the notebook."""
+    import base64, io, uuid
+    from IPython.display import HTML
+    name, tags, frame = 'phi' + uuid.uuid4().hex[:8], [], None
+    for kind, lines in (('with', True), ('without', False)):
+        fig, out = draw(lines), io.BytesIO()
+        frame = frame or fig.get_tightbbox(fig.canvas.get_renderer()).padded(.1)       # both pictures get the same frame, so nothing jumps
+        fig.savefig(out, format='jpeg', dpi=80, bbox_inches=frame, pil_kwargs=dict(quality=88)); plt.close(fig)
+        tags.append(f'<img class="{kind}" style="max-width:100%" src="data:image/jpeg;base64,{base64.b64encode(out.getvalue()).decode()}">')
+    return HTML(f'<style>#{name}:checked ~ .without, #{name}:not(:checked) ~ .with {{display:none}}</style><div><input type="checkbox" id="{name}" checked style="width:18px;height:18px;vertical-align:middle">'
+                f'<label for="{name}" style="font-size:16px;margin-left:8px">{label}</label><br>{"".join(tags)}</div>')
 
 
 def straight(name):
@@ -212,29 +250,6 @@ def close_up(ax, name, r, margin=.25):
     ax.add_patch(plt.Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, ec='white', lw=6)); ax.plot(*line, color='white', lw=6)
     ax.plot(*line, color=GOLD, lw=3.2); ax.add_patch(plt.Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, ec=WINE, lw=3.2))
     ax.set(xlim=(x0 - m, x1 + m), ylim=(y1 + m, y0 - m)); ax.set_title(nice(name), fontsize=10)
-
-
-def my_eye(study):
-    """Compares the rectangles drawn by hand in the trainer with the ones the program found."""
-    file = ROOT / 'trainer' / 'my_eye.json'
-    drawn = json.loads(file.read_text(encoding='utf8')) if file.exists() else {}
-    drawn = {k.split('/')[1][:-4]: v['boxes'] for k, v in drawn.items() if v['done'] and k.startswith('straightened/')}
-    if not drawn:
-        print('Nothing drawn yet. Start the trainer with:  python trainer/trainer.py'); return
-    rows = []
-    for name, mine in drawn.items():
-        mine, its = [[b[k] for k in ('x0', 'y0', 'x1', 'y1')] for b in mine], [r['box'] for r in study[name]['found']['5']]
-        near = lambda a, b: sum(bool(b) and E.iou(q, b).max() > .6 for q in a)
-        rows.append((name, mine, its, near(mine, its), near(its, mine)))
-    m, i, a, b = (sum(v) for v in zip(*((len(r[1]), len(r[2]), r[3], r[4]) for r in rows)))
-    print(f'{len(rows)} photos. I drew {m} rectangles and the program found {i}. It found {a} of mine, and I drew {b} of its.')
-    fig, axes = canvas(len(rows), 3, height=5)
-    for ax, (name, mine, its, *_) in zip(axes, rows):
-        ax.imshow(rgb(straight(name), .45)); ax.axis('off'); ax.set_title(f'{nice(name)}: {len(mine)} by eye, {len(its)} by the program', fontsize=11)
-        for boxes, colour, lw in ((its, GOLD, 1.5), (mine, '#0077c8', 3)):
-            for q in boxes:
-                frame(ax, q, colour, lw)
-    plt.tight_layout(); plt.show()
 
 
 def controls(draw, **widgets):

@@ -15,9 +15,8 @@ from mediapipe.tasks.python import BaseOptions, vision
 
 PHI = (1 + math.sqrt(5)) / 2
 ROOT = Path(__file__).resolve().parent.parent
-# where a golden rectangle is cut when squares are taken off it, as a share of its length
-CUTS = (PHI ** -3, PHI ** -2, PHI ** -1, 1 - PHI ** -3)  # 0.236, 0.382, 0.618, 0.764
 GOLDEN, CLOSE = 0.03, 0.06   # within 3% of phi, within 6%: fixed before looking at any result
+HIDDEN = .02                  # how much of a cheek may be out of sight, as a share of the face width
 RED, GOLD, BLUE = '#a8324a', '#e0a100', '#2a78d6'
 
 
@@ -88,29 +87,45 @@ def find_faces(img):
             hairline = p
         # a fringe is not a hairline: if hair starts below the model's own top of the face, the hairline is hidden
         hidden = np.dot(hairline - q[10], up) < 0
-        # the width is that of the visible face without the ears, so whichever edge is further in counts
-        side, left, right = np.array([-up[1], up[0]]), q[234], q[454]
-        ears = q[234], q[454]
-        if side[0] < 0:
-            side = -side
-        widest = 0
-        for t in np.linspace(0, 1, 15):
-            mid = brow * (1 - t) + (q[13] + q[14]) / 2 * t
-            ends = []
-            for way in (-1, 1):
+        # the margins of the face: the widest points of its outline without the ears, and the chin
+        side = np.array([-up[1], up[0]]) * (1 if up[1] < 0 else -1)
+        across = (q[:468] - chin) @ side
+        left, right = q[across.argmin()], q[across.argmax()]
+        # the model also guesses at a cheek that hair or a turned head hides, so a side ends where the skin can no longer be seen
+        seen = []
+        for way in (-1, 1):
+            far = []
+            for t in np.linspace(0, 1, 15):
+                mid, last = brow * (1 - t) + (q[13] + q[14]) / 2 * t, 0
                 for step in range(int(2 * s)):
                     p = mid + way * side * step
                     i, j = int(p[1] - y0), int(p[0] - x0)
-                    beyond_ear = np.dot(p - ears[way > 0], side) * way > 0
-                    if beyond_ear or not (0 <= i < mask.shape[0] and 0 <= j < mask.shape[1]) or mask[i, j] != 3:
+                    if not (0 <= i < mask.shape[0] and 0 <= j < mask.shape[1]) or mask[i, j] != 3:
                         break
-                ends.append(p)
-            if np.linalg.norm(ends[1] - ends[0]) > widest:
-                widest, (left, right) = np.linalg.norm(ends[1] - ends[0]), ends
+                    last = float((p - chin) @ side)
+                far.append(last * way)
+            seen.append(max(far) * way)
+        wide = np.ptp(across)
+        if seen[0] - across.min() > HIDDEN * wide:
+            left = left + side * (seen[0] - across.min())
+        if across.max() - seen[1] > HIDDEN * wide:
+            right = right - side * (across.max() - seen[1])
+        # the model puts the chin a little high and the line between face and neck is a little low, so the middle of the two is used
+        end = chin
+        for step in range(int(.08 * np.linalg.norm(brow - chin)) + 1):
+            p = chin - up * step
+            i, j = int(p[1] - y0), int(p[0] - x0)
+            if not (0 <= i < mask.shape[0] and 0 <= j < mask.shape[1]) or mask[i, j] != 3:
+                break
+            end = p
+        chin = (chin + end) / 2
+        brows = (2 * q[[55, 285]].mean(0) + q[[107, 336]].mean(0)) / 3
         faces.append(dict(
-            points=dict(hairline=hairline, brows=brow, eyes=(q[33] + q[133] + q[362] + q[263]) / 4, nose=q[2],
+            points=dict(hairline=hairline, top=q[10], brows=brows, eyes=(q[33] + q[133] + q[362] + q[263]) / 4, nose=q[94],
                         mouth=(q[13] + q[14]) / 2, chin=chin, left=left, right=right,
-                        mouth_l=q[61], mouth_r=q[291], nose_l=q[64], nose_r=q[294]),
+                        mouth_l=q[61], mouth_r=q[291], nose_l=q[64], nose_r=q[294], lip_top=q[0], lip_bottom=q[17],
+                        eye_lo=q[33], eye_li=q[133], eye_ri=q[362], eye_ro=q[263],
+                        brow_lo=q[70], brow_li=q[[55, 107]].mean(0), brow_ri=q[[285, 336]].mean(0), brow_ro=q[300]),
             turned=turned, width_ok=turned < 25, usable=turned < 50, hairline_ok=ends_in == 1 and not hidden, mask=(mask, x0, y0)))
     return faces
 
@@ -136,7 +151,7 @@ def face_proportions(face):
         return out
     if face['hairline_ok']:
         if face['width_ok']:
-            out['face height : face width'] = y['hairline'] / np.linalg.norm(p['left'] - p['right'])
+            out['face height : face width'] = y['hairline'] / face_sizes(face)['face width']
         out['brows to chin : forehead'] = y['brows'] / (y['hairline'] - y['brows'])
         out['whole face : brows to chin'] = y['hairline'] / y['brows']
     out['eyes to chin : eyes to mouth'] = y['eyes'] / (y['eyes'] - y['mouth'])
@@ -147,17 +162,41 @@ def face_proportions(face):
     return out
 
 
-def face_cuts(face):
-    """Your rectangle-over-the-face test: how far each feature is from the nearest golden cut, as a share of face height."""
-    if not (face['usable'] and face['hairline_ok']):
+WIDTHS = 'face width', 'both eyes', 'between the eyes', 'one eye', 'eyebrow', 'nose width', 'mouth width'
+HEIGHTS = 'face height', 'forehead', 'brows to nose', 'eyes to mouth', 'nose to chin', 'mouth to chin', 'lips'
+
+
+def face_box(face):
+    """The margins of a face: cheek to cheek, and chin to hairline. Returns the four corners."""
+    p, up = face['points'], upwards(face)
+    side = np.array([-up[1], up[0]])
+    x = [float(np.dot(p[k] - p['chin'], side)) for k in ('left', 'right')]
+    top = float(np.dot(p['hairline' if face['hairline_ok'] else 'top'] - p['chin'], up))
+    return [p['chin'] + side * a + up * b for a, b in ((min(x), top), (max(x), top), (max(x), 0), (min(x), 0))]
+
+
+def face_sizes(face):
+    """How big everything on a face is and how far apart, in pixels. Sizes that can't be seen in this picture are left out."""
+    if not face['usable']:
         return {}
-    H = _along(face, 'hairline')
+    p, box = face['points'], face_box(face)
+    y = {k: _along(face, k) for k in ('hairline', 'brows', 'eyes', 'nose', 'mouth')}
+    d = lambda a, b: float(np.linalg.norm(p[a] - p[b]))
     out = {}
-    for k in ('brows', 'eyes', 'nose', 'mouth'):
-        at = 1 - _along(face, k) / H
-        cut = min(CUTS, key=lambda c: abs(c - at))
-        out[k] = dict(at=at, cut=cut, off=at - cut)
+    if face['width_ok']:
+        out.update({'face width': float(np.linalg.norm(box[1] - box[0])), 'both eyes': d('eye_lo', 'eye_ro'), 'between the eyes': d('eye_li', 'eye_ri'),
+                    'one eye': (d('eye_lo', 'eye_li') + d('eye_ri', 'eye_ro')) / 2, 'eyebrow': (d('brow_lo', 'brow_li') + d('brow_ri', 'brow_ro')) / 2,
+                    'nose width': d('nose_l', 'nose_r'), 'mouth width': d('mouth_l', 'mouth_r')})
+    if face['hairline_ok']:
+        out.update({'face height': y['hairline'], 'forehead': y['hairline'] - y['brows']})
+    out.update({'brows to nose': y['brows'] - y['nose'], 'eyes to mouth': y['eyes'] - y['mouth'], 'nose to chin': y['nose'], 'mouth to chin': y['mouth'], 'lips': d('lip_top', 'lip_bottom')})
     return out
+
+
+def every_pair(sizes):
+    """Every size against every other one, the bigger divided by the smaller."""
+    names = [n for n in WIDTHS + HEIGHTS if n in sizes]
+    return {(a, b): max(sizes[a], sizes[b]) / min(sizes[a], sizes[b]) for i, a in enumerate(names) for b in names[i + 1:]}
 
 
 # --- bodies -----------------------------------------------------------------------------------------
@@ -281,35 +320,34 @@ def verdict(r):
     return 'golden' if off <= GOLDEN else 'close' if off <= CLOSE else 'no'
 
 
-def draw_face(img, face, ax, title=''):
-    """The golden rectangle over a face, placed by the hairline and the chin and not by eye."""
-    p = face['points']
-    H = _along(face, 'hairline')
-    down = -upwards(face)
-    side = np.array([-down[1], down[0]])
-    if side[0] < 0:
-        side = -side
-    top = p['chin'] - down * H
-    middle = float(np.dot((p['left'] + p['right']) / 2 - top, side))
-    centre, half = top + side * middle, H / PHI / 2
+def draw_face(img, face, ax, title='', lines=True, labels=True):
+    """The margins of a face in yellow. Blue lines are the widths, and the ruler on the right shows the heights."""
+    box, p = face_box(face), face['points']
+    right, down = box[1] - box[0], box[3] - box[0]
+    W, H = np.linalg.norm(right), np.linalg.norm(down)
     ax.imshow(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
 
     def line(a, b, **k):
         ax.plot([a[0], b[0]], [a[1], b[1]], **k)
-    corners = [centre - side * half, centre + side * half, centre + side * half + down * H, centre - side * half + down * H]
-    for a, b in zip(corners, corners[1:] + corners[:1]):
-        line(a, b, color=GOLD, lw=3)
-    for c in CUTS:
-        line(centre - side * half + down * H * c, centre + side * half + down * H * c, color=GOLD, lw=1.6, ls='--')
-    for k, v in face_cuts(face).items():
-        q = top + down * H * v['at'] + side * middle
-        hit = abs(v['off']) <= .03
-        line(q - side * half * .8, q + side * half * .8, color=RED if hit else BLUE, lw=2.4)
-        ax.text(*(q + side * half * 1.08), f"{k}  {v['off'] * 100:+.1f}%", color='white', fontsize=10, va='center',
-                bbox=dict(facecolor=RED if hit else BLUE, edgecolor='none', pad=2))
-    m = H * .45
-    xs, ys = [c[0] for c in corners], [c[1] for c in corners]
-    ax.set_xlim(max(0, min(xs) - m), min(img.shape[1], max(xs) + m * 1.4))
+    if lines:
+        for i, (a, b) in enumerate(zip(box, box[1:] + box[:1])):
+            line(a, b, color=GOLD, lw=3, ls='--' if i == 0 and not face['hairline_ok'] else '-')     # dashed: the hairline is hidden
+        if face['width_ok']:
+            for a, b in (('brow_lo', 'brow_li'), ('brow_ri', 'brow_ro'), ('eye_lo', 'eye_li'), ('eye_ri', 'eye_ro'), ('nose_l', 'nose_r'), ('mouth_l', 'mouth_r')):
+                line(p[a], p[b], color='white', lw=4.5); line(p[a], p[b], color=BLUE, lw=2.5)
+        marks = [('hairline' if face['hairline_ok'] else 'top', 1.)] + [(k, _along(face, k) / H) for k in ('brows', 'nose', 'mouth')] + [('chin', 0.)]
+        at = lambda share, out=.07: box[2] - down * share + right * out
+        line(at(1), at(0), color=RED, lw=2.5)
+        for (a, top), (b, low) in zip(marks, marks[1:]):
+            line(at(top, .04), at(top, .1), color=RED, lw=2.5); line(at(low, .04), at(low, .1), color=RED, lw=2.5)
+            if labels and face['hairline_ok']:
+                ax.text(*at((top + low) / 2, .13), f'{(top - low) * 100:.0f}%', color=RED, fontsize=11, fontweight='bold', va='center',
+                        bbox=dict(facecolor='white', edgecolor='none', alpha=.8, pad=1.5))
+    if lines and face['hairline_ok'] and face['width_ok']:
+        title = f'{title}\nheight : width = {H / W:.2f}'
+    m = H * .3
+    xs, ys = [c[0] for c in box], [c[1] for c in box]
+    ax.set_xlim(max(0, min(xs) - m), min(img.shape[1], max(xs) + m * 1.3))
     ax.set_ylim(min(img.shape[0], max(ys) + m), max(0, min(ys) - m))
     ax.set_title(title, fontsize=11)
     ax.axis('off')

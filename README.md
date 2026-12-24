@@ -33,7 +33,6 @@ The test plan, [`hypothesis.md`](notebooks/hypothesis.md), was written before th
 | `notebooks/phispy_nature.py` | spirals in plants, shells, storms and galaxies |
 | `notebooks/phispy_study.py`, `phispy_test.py` | measures all buildings, then runs the three tests |
 | `notebooks/benchmark.py` | compares the first version with this one |
-| `trainer/` | a page for drawing the golden rectangles you see yourself |
 
 ## Run it
 
@@ -46,6 +45,4 @@ python notebooks/get_models.py   # downloads the MediaPipe models
 jupyter notebook notebooks/phispy_paper.ipynb
 ```
 
-The photos are not in the repository. Authors, licences and links are in
-[`notebooks/credits.json`](notebooks/credits.json). The trainer starts with `python trainer/trainer.py`, runs only on your
-computer, and shows the photos in your `images` folder.
+The photos are not in the repository. Authors, licences and links are in [`notebooks/credits.json`](notebooks/credits.json).
