@@ -9,7 +9,7 @@ sequence in art, architecture and nature, and tests what it finds.
 ## What came out
 
 - **Buildings:** the hypothesis is not supported. Better liked buildings don't have more golden rectangles (33 buildings, p = 0.59).
-- **Bodies in art:** the parts of an arm follow 3, 5, 8, 13 closely. The hand is typically 3.0.
+- **Repeated patterns:** when a row of equal windows counts once, φ does better against other ratios, but that idea came after the first results and still needs new buildings.
 - **Nature:** plants do count in Fibonacci numbers. The nautilus shell is not a golden spiral: it grows 1.31 times every quarter turn, not 1.618.
 
 ## How it works
@@ -30,6 +30,7 @@ The test plan, [`hypothesis.md`](notebooks/hypothesis.md), was written before th
 | `notebooks/phispy_eye.py` | finds golden rectangles on a building |
 | `notebooks/phispy_buildings.py` | straightens photos of buildings |
 | `notebooks/phispy_parts.py` | faces, bodies and windows |
+| `notebooks/phispy_repeats.py` | counts a repeated pattern once, with its plan in `hypothesis_2.md` |
 | `notebooks/phispy_nature.py` | spirals in plants, shells, storms and galaxies |
 | `notebooks/phispy_study.py`, `phispy_test.py` | measures all buildings, then runs the three tests |
 | `notebooks/benchmark.py` | compares the first version with this one |

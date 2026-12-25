@@ -215,10 +215,19 @@ def building(ax, name, study, tolerance=5, steps=1, fade=.45, title=None, spiral
     ax.imshow(rgb(flat, fade)); ax.axis('off')
     for r in sorted(found, key=lambda r: r['steps']):
         sequence(ax, r['box'], r['cuts'], STEP[r['steps']], 1.6 + .5 * r['steps'], spiral)
+        if r.get('times', 1) > 1:
+            x0, y0, x1, y1 = r['box']
+            ax.text((x0 + x1) / 2, (y0 + y1) / 2, f"×{r['times']}", ha='center', va='center', fontweight='bold', bbox=dict(fc='white', ec='none', pad=1.5))
     ax.set(xlim=(0, flat.shape[1]), ylim=(flat.shape[0], 0))
     points = sum(r['points'] for r in found)
     ax.set_title(title or f'{nice(name)}\n{len(found)} golden, {points} points', fontsize=12)
     return found
+
+
+def repeats_once(study):
+    """The same buildings, with every repeated pattern counted once."""
+    import phispy_repeats as R
+    return {n: dict(b, found={t: R.once(f) for t, f in b['found'].items()}) for n, b in study.items()}
 
 
 def gallery(names, study, columns=3, height=5.2, **k):
@@ -279,13 +288,16 @@ def explorer(study):
     """Sliders: pick a building, how strict to be, and how long a sequence has to be."""
     import ipywidgets as w
 
-    def show(name, tolerance, steps):
+    single = repeats_once(study)
+
+    def show(name, tolerance, steps, once):
         from IPython.display import display
-        fig, ax = alone(13, 9); found = building(ax, name, study, tolerance, steps); display(fig)
+        fig, ax = alone(13, 9); found = building(ax, name, single if once else study, tolerance, steps); display(fig)
         print('Sequences by number of steps:', {i: sum(r['steps'] == i for r in found) for i in range(1, 6)})
     return controls(show, name=w.Dropdown(options=[(nice(n), n) for n in study], description='Building'),
                          tolerance=w.IntSlider(5, 1, 10, description='Within, %', continuous_update=False),
-                         steps=w.IntSlider(1, 1, 5, description='Min. steps', continuous_update=False))
+                         steps=w.IntSlider(1, 1, 5, description='Min. steps', continuous_update=False),
+                         once=w.Checkbox(False, description='Count a repeated pattern once'))
 
 
 def straightening(names, study):

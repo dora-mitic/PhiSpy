@@ -1,4 +1,4 @@
-"""The three tests from hypothesis.md, on study.json."""
+"""The three tests from hypothesis.md, on study.json, and again with the rule from hypothesis_2.md, on repeats.json."""
 import numpy as np
 from scipy import stats
 
@@ -15,8 +15,11 @@ def holm(p):
     return out
 
 
-def data():
+def data(once=False):
     s = read_json('study.json')
+    if once:                                                  # a repeated pattern counts once
+        new = read_json('repeats.json')
+        s = {n: dict(v, points=new[n]['points'], others=new[n]['others']) for n, v in s.items()}
     of = lambda g: [n for n in s if s[n]['group'] == g]
     ranked, ordinary = of('ranked'), of('ordinary')
     points = lambda names: np.array([s[n]['points'] for n in names], float)
@@ -42,9 +45,9 @@ def more(a, b, rng):
     return (r[:n].sum() - n * (n + 1) / 2) / (n * len(b)), (1 + (by_chance >= seen - 1e-12).sum()) / (1 + SHUFFLES)
 
 
-def run():
+def run(once=False):
     rng = np.random.default_rng(2026)
-    s, ranked, ordinary, points, usual = data()
+    s, ranked, ordinary, points, usual = data(once)
     place = np.array([int(n[:3]) for n in ranked])
     x, y = points(ranked), points(ordinary)
     r1, p1 = spearman_down(x, place, rng)
